@@ -1,0 +1,49 @@
+/*
+ * I2S duplex spike on a nanoESP32-C6 (built for esp32c6_devkitc/esp32c6/hpcore).
+ *
+ * One I2S peripheral, TX is the clock controller, RX shares BCLK/WS
+ * (driver: I2S_DIR_BOTH, i2s_ll_share_bck_ws).
+ *
+ *   GPIO18  BCLK  -> INMP441 SCK, MAX98357A BCLK
+ *   GPIO19  WS    -> INMP441 WS,  MAX98357A LRC
+ *   GPIO20  DOUT  -> MAX98357A DIN
+ *   GPIO21  DIN   <- INMP441 SD
+ *   INMP441 L/R -> GND (left slot); MAX98357A SD/GAIN left open ((L+R)/2, 9 dB)
+ *   GPIO9   Talk button: the board's BOOT button (active low), read only after boot
+ *
+ * Pins avoid strapping (4, 5, 8, 9 at boot, 15), JTAG (4-7), USB (12, 13),
+ * UART0 (16, 17), flash (24-30) and the board's SPI2/I2C0 defaults (2, 6, 7, 10).
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		i2s-audio = &i2s;
+		talk-button = &user_button1; /* board DTS: GPIO9, active low, pull-up */
+	};
+};
+
+&i2s_default {
+	group1 {
+		pinmux = <I2S_O_BCK_GPIO18>,
+			 <I2S_O_WS_GPIO19>,
+			 <I2S_O_SD_GPIO20>;
+		output-enable;
+	};
+
+	group2 {
+		pinmux = <I2S_I_SD_GPIO21>;
+		input-enable;
+	};
+};
+
+&i2s {
+	dmas = <&dma 2>, <&dma 3>;
+	dma-names = "rx", "tx";
+	status = "okay";
+};
+
+&dma {
+	status = "okay";
+};

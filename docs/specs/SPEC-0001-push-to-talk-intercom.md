@@ -54,11 +54,12 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - **Volume:** set on the configuration page (digital gain), no hardware knob in v0.1.0.
 - **Provisioning:** setup AP as in zephyr-ha-led: Wi-Fi credentials, Station name, peer hostname, Pair key (generated on the first Station, pasted into the second; shown only once). Factory reset by holding the Talk button at power-up.
 - **Updates:** MCUboot with signed images and downgrade prevention, SMP over UDP; signing key kept off the device (Secret reference `zephyr-intercom-fw-signing`).
-- **Pins:** chosen per board at the start; I2S RX (INMP441) and TX (MAX98357A) on one I2S peripheral with shared BCLK/WS if the driver allows full duplex, else documented.
+- **Pins (nanoESP32-C6):** BCLK GPIO18, WS GPIO19, DOUT to MAX98357A GPIO20, DIN from INMP441 GPIO21; Talk button GPIO9 (BOOT) on the bench. One I2S peripheral, `I2S_DIR_BOTH`, 16 kHz, 2 × 32-bit slots, mic in the left slot.
 
 ## Risks and open facts
 
-- [ ] **Zephyr I2S on ESP32-C6:** does the in-tree driver support RX and TX together (shared clock) with DMA at 16 kHz? Spike first; if not, fix or extend the driver before anything else.
+- [ ] **Zephyr I2S on ESP32-C6:** the in-tree driver supports RX + TX together (`I2S_DIR_BOTH`, shared BCLK/WS, 2 channels only; tested upstream on the C6). Hardware run pending: [spike](../../spikes/i2s-duplex/README.md).
+- [x] **Status LED:** the C6 has one I2S, taken by audio, so the board's WS2812 (GPIO8) runs through `worldsemi,ws2812-spi` on SPI2 (2026-12-09).
 - [ ] Board: same MuseLab nanoESP32-C6 as the zled boards, or another C6 board.
 - [ ] Wi-Fi coverage at both Stations' places (rooms TBD); RSSI and loss rate measured before mounting.
 - [ ] ADPCM vs raw PCM: subjective listening test.
