@@ -1,0 +1,82 @@
+---
+id: SPEC-0001
+title: Push-to-talk intercom for two Stations
+status: draft
+release: v0.1.0
+created: 2026-12-09
+---
+
+# SPEC-0001: Push-to-talk intercom for two Stations
+
+## Problem
+
+Two people in the house are on different floors and want to talk without phones: press a button, speak, the other one hears it at once.
+
+## Solution
+
+Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker amplifier, a **Talk button** and a status LED. They talk to each other over the home Wi-Fi, directly (peer-to-peer UDP), with no server.
+
+- **Half-duplex, push-to-talk.** Holding the Talk button sends audio; releasing it stops. The other Station plays a short **Chime** and then the voice at once, with nothing to accept.
+- **Encrypted.** Every audio packet is encrypted and authenticated with a **Pair key** shared by the two Stations.
+- Network side (Node IDs `iot-12`, `iot-13`, Reservations, Service doc) is recorded in the `home-network` repo, spec 09.
+
+## User stories
+
+1. As either of us, I want to hold a button and speak, so that the other one hears me without picking up a phone.
+2. As the listener, I want a short chime before the voice, so that I don't miss the first words.
+3. As either of us, I want to see that my Station is connected and when it is sending or receiving, so that I know the other one can hear me.
+4. As the owner, I want nobody else on the LAN to listen in or inject audio, so that the intercom isn't a microphone open to the network.
+5. As the owner, I want to update the firmware over Wi-Fi, so that I don't have to take the Stations off the wall.
+6. As the owner, I want a Station to recover on its own after a power or Wi-Fi outage, so that it simply works.
+
+## Decisions (owner, 2026-12-09)
+
+| Topic | Decision |
+|---|---|
+| Mode | Push-to-talk, half-duplex. No echo cancellation needed. |
+| On receive | Chime, then voice immediately (walkie-talkie style). No call/accept step. |
+| Transport | Peer-to-peer UDP between the two Stations, no server, no MQTT in the audio path. |
+| Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp, 3 W) + small speaker, Talk button, status LED. |
+| Power, enclosure | USB 5 V from a wall adapter, 3D-printed enclosure. Always on. |
+| SDK | Zephyr, same stack as [zephyr-ha-led](https://github.com/grzegorz-grzeda/zephyr-ha-led): MCUboot, SMP over UDP, setup AP provisioning, configuration page. |
+| Security | Pair key (PSK, 256 bit) shared by both Stations; AEAD per packet. |
+| Repo | This repo for the firmware; `home-network` for Nodes, Reservations and the Service doc. |
+
+## Implementation decisions (proposed, to confirm at the start)
+
+- **Audio format:** 16 kHz, 16-bit mono from the INMP441 (24-bit I2S, downshifted). 20 ms frames (320 samples). IMA ADPCM 4:1 on the wire (~64 kbit/s + overhead); raw PCM (256 kbit/s) as fallback if ADPCM sounds poor.
+- **Packet:** header (version, Station ID, sequence number, flags: start/audio/end) + ciphertext + tag. AEAD **ChaCha20-Poly1305** (or AES-GCM if faster on the C6) through PSA Crypto; nonce = Station ID + 64-bit counter, never reused (counter persisted in blocks across reboots, or a random per-boot prefix). Receiver drops packets that fail the tag or fall outside a replay window.
+- **Peer discovery:** mDNS service `_intercom._udp` with the peer's hostname set on the configuration page; Reservations in DHCP as a backup. UDP port **5004** (configurable).
+- **Jitter buffer:** ~60 ms before playback; target mouth-to-ear latency **< 300 ms**. Lost frames replaced by silence.
+- **Collision:** if both Talk buttons are pressed together, the Station with the lower Station ID wins; the other one plays a busy tone and stops sending. While a Station receives, its own Talk button is ignored until the end packet or 500 ms of silence.
+- **Wi-Fi power save off** while sending/receiving (latency), allowed when idle.
+- **Status LED:** off = no Wi-Fi; dim = connected and peer seen; green = sending; blue = receiving; blinking red = peer not reachable or key mismatch.
+- **Volume:** set on the configuration page (digital gain), no hardware knob in v0.1.0.
+- **Provisioning:** setup AP as in zephyr-ha-led: Wi-Fi credentials, Station name, peer hostname, Pair key (generated on the first Station, pasted into the second; shown only once). Factory reset by holding the Talk button at power-up.
+- **Updates:** MCUboot with signed images and downgrade prevention, SMP over UDP; signing key kept off the device (Secret reference `zephyr-intercom-fw-signing`).
+- **Pins:** chosen per board at the start; I2S RX (INMP441) and TX (MAX98357A) on one I2S peripheral with shared BCLK/WS if the driver allows full duplex, else documented.
+
+## Risks and open facts
+
+- [ ] **Zephyr I2S on ESP32-C6:** does the in-tree driver support RX and TX together (shared clock) with DMA at 16 kHz? Spike first; if not, fix or extend the driver before anything else.
+- [ ] Board: same MuseLab nanoESP32-C6 as the zled boards, or another C6 board.
+- [ ] Wi-Fi coverage at both Stations' places (rooms TBD); RSSI and loss rate measured before mounting.
+- [ ] ADPCM vs raw PCM: subjective listening test.
+- [ ] Speaker size and enclosure volume for intelligible speech at room distance.
+
+## Testing
+
+- Loopback on one board: mic → encode → decode → speaker sounds clear.
+- Two boards on the bench: latency measured (clap recorded on both ends) < 300 ms; 10 min of talk without dropouts at the Stations' RSSI.
+- Wrong Pair key: no audio played, LED shows key mismatch.
+- Replayed packet capture (tcpdump + resend) is not played.
+- Power cut and router restart: both Stations work again without hand steps.
+- SMP update of one Station while the other is idle.
+
+## Out of scope
+
+- Full duplex, echo cancellation.
+- More than two Stations, phone app, Home Assistant integration (possible later spec: MQTT diagnostics, "call" notification).
+- Doorbell or gate intercom (`home-network` expansion item 3 is a separate BCS device).
+- Battery power.
+- Placing the device on the market (own use only: no CRA duties).
