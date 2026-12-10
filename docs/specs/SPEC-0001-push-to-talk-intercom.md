@@ -170,4 +170,9 @@ Constraints these uses put on the design now:
 - **Intercom has priority:** an incoming talk (Chime + voice) interrupts any other playback, which resumes after.
 - **Audio path not tied to 16 kHz:** the I2S setup is reconfigurable at runtime (music wants 44.1/48 kHz); the intercom keeps 16 kHz.
 - **Resources:** C6 is one 160 MHz core, 512 KB SRAM, no PSRAM. MP3 decoding fits; TLS (HTTPS streams) plus a stream buffer is tight beside Wi-Fi and the intercom. Flash partitioning leaves room for a bigger image.
-- **Speaker:** the 36–40 mm speaker is chosen for speech; music will sound thin. A bigger speaker and back chamber would be part of that later spec.
+- **Speaker:** the 36–40 mm speaker is chosen for speech; music will sound thin.
+- **PSRAM and flash (2026-12-10):** the ESP32-C6 has **no PSRAM interface** at all; a module with PSRAM means another chip. Intercom alone needs neither PSRAM nor more flash.
+  - Flash: zled's signed image is ~1.0 MB; the intercom (audio, crypto, OLED fonts) is expected at ~1.2–1.5 MB, radio decoders and TLS add ~0.3–0.5 MB. The 8 MB board layout gives two 2.8 MB slots: **8 MB is enough with margin**; 16 MB only for stored sounds, fonts or assets.
+  - RAM for radio: stream buffer 64–128 KB, TLS ~40–60 KB, decoder 30–60 KB, i.e. ~150–250 KB on top of zled's ~240 KB: doesn't fit the C6 beside Wi-Fi. **2 MB PSRAM is plenty; take 8 MB** where it costs the same. I2S DMA buffers stay in internal RAM (PSRAM is slower and not DMA-safe for that).
+  - Chips with PSRAM in Zephyr (`ESP_SPIRAM`): **ESP32-S3** (2 × 240 MHz, mature support; e.g. N16R8 modules: 16 MB flash, 8 MB PSRAM), **ESP32-C5** (240 MHz RISC-V, dual-band Wi-Fi 6, newer), **ESP32-C61** (Wi-Fi 6, 2.4 GHz). None has Bluetooth Classic, so no A2DP either. `ESP_SPIRAM` defaults off with MCUboot: check it works with our MCUboot layout before choosing.
+  - So: keep the firmware board-agnostic now (pins only in the board overlay, no C6-only APIs outside drivers), and pick an S3 N16R8 (or C5 with PSRAM) when the radio spec starts. A bigger speaker and back chamber would be part of that later spec.
