@@ -14,7 +14,7 @@ Two people in the house are on different floors and want to talk without phones:
 
 ## Solution
 
-Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker amplifier, a dedicated **Talk button**, a **Knob** (rotary encoder with push) and a small **OLED** display, plus a status LED. They talk to each other over the home Wi-Fi, directly (peer-to-peer UDP), with no server.
+Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker amplifier, a dedicated **Talk button**, a **Knob** (rotary encoder with push) a small **OLED** display and an 8-LED **Light bar**. They talk to each other over the home Wi-Fi, directly (peer-to-peer UDP), with no server.
 
 - **Half-duplex, push-to-talk.** Holding the Talk button sends audio; releasing it stops. The other Station plays a short **Chime** and then the voice at once, with nothing to accept.
 - **Encrypted.** Every audio packet is encrypted and authenticated with a **Pair key** shared by the two Stations.
@@ -37,7 +37,7 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 | Mode | Push-to-talk, half-duplex. No echo cancellation needed. |
 | On receive | Chime, then voice immediately (walkie-talkie style). No call/accept step. |
 | Transport | Peer-to-peer UDP between the two Stations, no server, no MQTT in the audio path. |
-| Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp; the A variant, standard I2S like the mic; not the left-justified B) + **speaker 8 Ω, 1–2 W, 36–40 mm full-range** + dedicated **Talk button** (30 mm arcade) + **Knob** (EC11-type rotary encoder with push switch) + **OLED** 0.96" 128 × 64 SSD1306 on I2C + status LED (2026-12-10). |
+| Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp; the A variant, standard I2S like the mic; not the left-justified B) + **speaker 8 Ω, 1–2 W, 36–40 mm full-range** + dedicated **Talk button** (30 mm arcade) + **Knob** (EC11-type rotary encoder with push switch) + **OLED** 0.96" 128 × 64 SSD1306 on I2C + **Light bar** (8 × WS2812B stick) (2026-12-10). |
 | Power, enclosure | USB 5 V from a wall adapter (≥ 1 A, 2 A preferred), 3D-printed enclosure. Always on. |
 | SDK | Zephyr, same stack as [zephyr-ha-led](https://github.com/grzegorz-grzeda/zephyr-ha-led): MCUboot, SMP over UDP, setup AP provisioning, configuration page. |
 | Security | Pair key (PSK, 256 bit) shared by both Stations; AEAD per packet. |
@@ -51,7 +51,19 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - **Jitter buffer:** ~60 ms before playback; target mouth-to-ear latency **< 300 ms**. Lost frames replaced by silence.
 - **Collision:** if both Talk buttons are pressed together, the Station with the lower Station ID wins; the other one plays a busy tone and stops sending. While a Station receives, its own Talk button is ignored until the end packet or 500 ms of silence.
 - **Wi-Fi power save off** while sending/receiving (latency), allowed when idle.
-- **Status LED:** kept beside the OLED as the at-a-glance signal (the OLED sleeps when idle); can be dropped if the OLED proves enough. off = no Wi-Fi; dim = connected and peer seen; green = sending; blue = receiving; blinking red = peer not reachable or key mismatch.
+- **Light bar (owner, 2026-12-10):** the owner's 8 × **WS2812B** stick on the front panel replaces the on-board LED as the at-a-glance signal (the OLED sleeps when idle; the board's own LED is hidden in the enclosure and stays unused). Driven by `worldsemi,ws2812-spi` on SPI2 (the C6's one I2S is taken by audio), MOSI on GPIO23. Proposed patterns:
+
+  | State | Light bar |
+  |---|---|
+  | idle, Peer seen | off, or one LED dim (setting) |
+  | sending | green level meter of the own microphone |
+  | receiving | blue level meter of the Peer's voice (incoming Chime: short blue sweep) |
+  | turning the Knob | volume as 0–8 lit LEDs for ~2 s |
+  | Do not disturb | one LED dim red |
+  | Peer unreachable / key mismatch | one LED blinking red |
+  | no Wi-Fi / setup AP | one LED blinking amber |
+
+  Brightness capped in firmware (start at 20 %, setting on the configuration page): 8 LEDs at full white draw ~0.5 A at 5 V, too much beside the amplifier on USB. 100–470 µF at the stick's 5 V, ~330 Ω in series with DIN.
 - **Speaker (2026-12-10):** 8 Ω, 1–2 W, 36–40 mm full-range, neodymium. 8 Ω rather than 4 Ω: about 1.5 W at 5 V is plenty for speech in a room, and peak current from USB stays about half of 4 Ω's (~0.8 A), so Wi-Fi TX bursts don't brown out the C6. Bigger than ~50 mm gains nothing (audio band ends at 8 kHz); below ~28 mm speech sounds thin. Needs a **sealed back chamber** (a few to ~15 cm³, part of the printed enclosure) and a front grille; a speaker in its own plastic box (e.g. 40 × 28 mm with a JST lead) is an easy alternative. 220–470 µF electrolytic at the amp module's VIN.
 - **Talk button (owner, 2026-12-10):** a **30 mm arcade button** with a microswitch (28 mm panel hole, ~30–35 mm deep behind the panel: the enclosure must allow for it), no built-in LED (12 V LED versions don't light from 5 V). Microswitch to GND, active low with internal pull-up, debounced through `gpio-keys` (~30 ms); not the board's BOOT button (strapping pin).
 - **Knob:** EC11-type rotary encoder with push switch, read through Zephyr's `gpio-qdec` (input subsystem) and `gpio-keys`. Rotate = volume (digital gain, stored in settings); short press = **Do not disturb** on/off (incoming talk is not played, the Peer's screen shows it and its Talk button gets a busy tone); long press (2 s) = menu, reserved for later uses. MAX98357A GAIN pin left open (9 dB). Volume also on the configuration page.
@@ -69,15 +81,17 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
   | 2, 3 | Knob A, B (to GND, common pin) |
   | 10 | Knob push (to GND) |
   | 6, 7 | I2C0 SDA, SCL → OLED (board defaults) |
-  | 8 | on-board WS2812 status LED, SPI2 MOSI moved here from GPIO7 (SPI2 otherwise unused) |
-  | 0, 1, 11, 23 | spare |
+  | 23 | Light bar DIN (SPI2 MOSI, moved from GPIO7; SPI2 otherwise unused) |
+  | 8 | on-board WS2812, unused (strapping pin) |
+  | 0, 1, 11 | spare |
 
   Avoided: strapping 4, 5, 9, 15; JTAG 4–7 apart from I2C0 on 6/7 (JTAG goes over USB); USB 12, 13; UART0 16, 17; flash 24–30. One I2S peripheral, `I2S_DIR_BOTH`, 16 kHz, 2 × 32-bit slots, mic in the left slot.
 
 ## Risks and open facts
 
 - [ ] **Zephyr I2S on ESP32-C6:** the in-tree driver supports RX + TX together (`I2S_DIR_BOTH`, shared BCLK/WS, 2 channels only; tested upstream on the C6). Hardware run pending: [spike](../../spikes/i2s-duplex/README.md).
-- [x] **Status LED:** the C6 has one I2S, taken by audio, so the board's WS2812 (GPIO8) runs through `worldsemi,ws2812-spi` on SPI2 (2026-12-09).
+- [x] **LEDs without I2S:** the C6 has one I2S, taken by audio, so WS2812 LEDs run through `worldsemi,ws2812-spi` on SPI2 (2026-12-09); used for the Light bar (2026-12-10).
+- [ ] Light bar data level: WS2812B at 5 V wants ≥ 3.5 V high, the C6 gives 3.3 V. Usually works on a short wire; if it flickers, a 74AHCT1G125 level shifter.
 - [ ] Board: same MuseLab nanoESP32-C6 as the zled boards, or another C6 board; check every pin above is on its headers.
 - [x] OLED: 0.96" SSD1306 I2C; Talk button: 30 mm arcade (owner, 2026-12-10).
 - [ ] Encoder detents vs pulses (`gpio-qdec` steps-per-period) for the bought EC11.
@@ -89,7 +103,7 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 
 - Loopback on one board: mic → encode → decode → speaker sounds clear.
 - Two boards on the bench: latency measured (clap recorded on both ends) < 300 ms; 10 min of talk without dropouts at the Stations' RSSI.
-- Wrong Pair key: no audio played, LED shows key mismatch.
+- Wrong Pair key: no audio played, OLED and Light bar show key mismatch.
 - Replayed packet capture (tcpdump + resend) is not played.
 - Power cut and router restart: both Stations work again without hand steps.
 - SMP update of one Station while the other is idle.

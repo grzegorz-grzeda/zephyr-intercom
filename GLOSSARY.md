@@ -19,6 +19,10 @@ _Avoid_: encoder (in user-facing text), dial
 A Station state in which incoming talk is not played and the Peer is told so.
 _Avoid_: mute (that is volume zero)
 
+**Light bar**:
+The 8-LED WS2812B stick on a Station's front: shows talk, volume and errors at a glance.
+_Avoid_: status LED (that was the board's LED), strip
+
 **Chime**:
 The short tone a Station plays before received voice.
 
