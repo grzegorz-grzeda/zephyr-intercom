@@ -39,9 +39,46 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 | Transport | Peer-to-peer UDP between the two Stations, no server, no MQTT in the audio path. |
 | Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp; the A variant, standard I2S like the mic; not the left-justified B) + **speaker 8 Ω, 1–2 W, 36–40 mm full-range** + dedicated **Talk button** (30 mm arcade) + **Knob** (EC11-type rotary encoder with push switch) + **OLED** 0.96" 128 × 64 SSD1306 on I2C + **Light bar** (8 × WS2812B stick) (2026-12-10). |
 | Power, enclosure | USB 5 V from a wall adapter (≥ 1 A, 2 A preferred), 3D-printed enclosure. Always on. |
-| SDK | Zephyr, same stack as [zephyr-ha-led](https://github.com/grzegorz-grzeda/zephyr-ha-led): MCUboot, SMP over UDP, setup AP provisioning, configuration page. |
+| SDK, platform | Zephyr; everything around the audio as in zephyr-ha-led: MCUboot + SMP over UDP, settings, Wi-Fi with setup AP, configuration page, MQTT to Home Assistant with the Light bar as an HA light (owner, 2026-12-10). See Platform below. |
 | Security | Pair key (PSK, 256 bit) shared by both Stations; AEAD per packet. |
 | Repo | This repo for the firmware; `home-network` for Nodes, Reservations and the Service doc. |
+
+## Platform: as zephyr-ha-led (owner, 2026-12-10)
+
+Everything around the audio works like [zephyr-ha-led](https://github.com/grzegorz-grzeda/zephyr-ha-led) (zled), same board target (`esp32c6_devkitc/esp32c6/hpcore`), same pinned Zephyr revision through `west.yml`. Start by copying zled's modules (`wifi`, `provision`, `web`, `config`, `mqtt_ha`, `fota`, `health`, `clock`, `diag`, `led`) and adapting them; pulling the shared parts into one Zephyr module used by both repos is a later option.
+
+| Feature | As in zled | Intercom specifics |
+|---|---|---|
+| Bootloader, FOTA | MCUboot via sysbuild (swap using offset), downgrade prevention; MCUmgr SMP over UDP (port 1337, image + OS groups); a new image is confirmed only after it reaches the broker | Signed with an **own key** (Secret reference `zephyr-intercom-fw-signing`), not MCUboot's development key: SMP stays unauthenticated, but only own images boot. Matters more here, because the Station has a microphone and holds the Pair key. |
+| Settings | Zephyr settings in NVS, settings shell | Volume, Do not disturb, Peer hostname, Pair key, Light bar state and limits survive reboots and FOTA |
+| Wi-Fi, setup | `wifi_credentials` in settings, auto-reconnect, DHCPv4, mDNS name `intercom-<mac>.local`; no Wi-Fi stored → open setup AP `intercom-<id>` with captive portal | Power save off when idle too (mains powered, and lower latency for the first packets) |
+| Configuration page | `http://intercom-<mac>.local/`, admin password (HTTP Basic), CSRF protection, login pause, write-only passwords | Plus: Station name, Peer hostname, Pair key (generate here / paste on the Peer; never shown again), volume, Light bar brightness limit, UDP port |
+| MQTT, Home Assistant | Zephyr MQTT 3.1.1 to the home Mosquitto broker (`home-network` repo), HA MQTT discovery, availability (LWT), diagnostics every minute, HA update entity with **Install** (HTTP FOTA from HA), Restart button | Entities below |
+| Clock | SNTP (DHCP option 42, else `pool.ntp.org`), POSIX time zone | Clock on the OLED when idle (optional, setting) |
+| Health | task watchdog on the hardware one | audio thread watched too |
+| Shell | UART console groups | plus `audio`, `peer` |
+| CI/CD | GitHub Actions build on push/PR; tag `v*` → release with signed app, MCUboot, SPDX SBOM, `SHA256SUMS` | same; signing key as a CI secret |
+
+**Audio is never in MQTT or HA**, and no MQTT command can open the microphone or start sending: only the physical Talk button does. HA sees state and events, not sound.
+
+### Home Assistant entities (proposed)
+
+Topics `intercom/<id>/...`, discovery under `homeassistant/<component>/intercom_<id>_<key>/config`, as in zled.
+
+| Entity | HA type | Notes |
+|---|---|---|
+| Light bar | `light` (JSON schema: RGB, brightness, effects, transition) | Free for HA while the Station is idle (e.g. night light, notifications); intercom states (sending, receiving, volume, errors) take over for their duration, then HA's state comes back |
+| Do not disturb | `switch` | Same as the Knob's short press; lets HA set night hours |
+| Volume | `number` 0–100 % | Same as turning the Knob |
+| Intercom state | `sensor` (enum) | `idle` / `sending` / `receiving` / `dnd` / `error` |
+| Peer online | `binary_sensor` (connectivity) | From the Peer's keep-alives |
+| Talk | `event` | `started` / `ended` with direction; for automations (e.g. phone notification when the Peer calls and this Station is in Do not disturb) |
+| Chime | `button` | Plays the Chime on this Station (a "come here" call from HA); no microphone involved |
+| Firmware | `update` | As zled: installed vs latest release, Install over HTTP |
+| Restart | `button` | As zled |
+| Diagnostics | `sensor` (diagnostic) | RSSI, SSID, IP, uptime, reset cause, last time sync, packet loss and late frames in the last talk |
+
+Later uses (radio, announcements) would add a `media_player` or TTS path: separate spec.
 
 ## Implementation decisions (proposed, to confirm at the start)
 
@@ -68,8 +105,8 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - **Talk button (owner, 2026-12-10):** a **30 mm arcade button** with a microswitch (28 mm panel hole, ~30–35 mm deep behind the panel: the enclosure must allow for it), no built-in LED (12 V LED versions don't light from 5 V). Microswitch to GND, active low with internal pull-up, debounced through `gpio-keys` (~30 ms); not the board's BOOT button (strapping pin).
 - **Knob:** EC11-type rotary encoder with push switch, read through Zephyr's `gpio-qdec` (input subsystem) and `gpio-keys`. Rotate = volume (digital gain, stored in settings); short press = **Do not disturb** on/off (incoming talk is not played, the Peer's screen shows it and its Talk button gets a busy tone); long press (2 s) = menu, reserved for later uses. MAX98357A GAIN pin left open (9 dB). Volume also on the configuration page.
 - **OLED (owner, 2026-12-10):** **0.96" 128 × 64 SSD1306**, 4-pin I2C module (address 0x3C), on I2C0, Zephyr `solomon,ssd1306`. Small, so the main states ("<Peer> speaking", Do not disturb) in a large font, details in a small one; drawn with Zephyr's character framebuffer (CFB), not LVGL, to save RAM. Shows: Peer name and online state, Wi-Fi signal, volume bar while turning, "sending" / "<Peer> speaking", Do not disturb, errors (key mismatch, Peer unreachable). Screen off after ~30 s idle (OLED burn-in), wakes on the Knob, the Talk button or incoming talk.
-- **Provisioning:** setup AP as in zephyr-ha-led: Wi-Fi credentials, Station name, peer hostname, Pair key (generated on the first Station, pasted into the second; shown only once). Factory reset by holding the Talk button and the Knob's push at power-up.
-- **Updates:** MCUboot with signed images and downgrade prevention, SMP over UDP; signing key kept off the device (Secret reference `zephyr-intercom-fw-signing`).
+- **Provisioning:** see Platform: setup AP sets Wi-Fi, MQTT, admin password, Station name, Peer hostname and Pair key. Factory reset by holding the Talk button and the Knob's push at power-up.
+- **Updates:** see Platform.
 - **Pins (nanoESP32-C6, proposed 2026-12-10):**
 
   | GPIO | Use |
@@ -93,6 +130,7 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - [x] **LEDs without I2S:** the C6 has one I2S, taken by audio, so WS2812 LEDs run through `worldsemi,ws2812-spi` on SPI2 (2026-12-09); used for the Light bar (2026-12-10).
 - [ ] Light bar data level: WS2812B at 5 V wants ≥ 3.5 V high, the C6 gives 3.3 V. Usually works on a short wire; if it flickers, a 74AHCT1G125 level shifter.
 - [ ] Board: same MuseLab nanoESP32-C6 as the zled boards, or another C6 board; check every pin above is on its headers.
+- [ ] RAM: zled already uses ~240 KB of DRAM (data + bss + noinit, v0.15.0); audio adds I2S blocks (~25 KB), jitter buffer, crypto and the OLED framebuffer. Should fit in the C6's ~450 KB; measure on the first full build.
 - [x] OLED: 0.96" SSD1306 I2C; Talk button: 30 mm arcade (owner, 2026-12-10).
 - [ ] Encoder detents vs pulses (`gpio-qdec` steps-per-period) for the bought EC11.
 - [ ] Wi-Fi coverage at both Stations' places (rooms TBD); RSSI and loss rate measured before mounting.
@@ -111,7 +149,8 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 ## Out of scope
 
 - Full duplex, echo cancellation.
-- More than two Stations, phone app, Home Assistant integration (possible later spec: MQTT diagnostics, "call" notification).
+- More than two Stations, phone app.
+- Audio through Home Assistant (no HA intercom, no remote listening).
 - Doorbell or gate intercom (`home-network` expansion item 3 is a separate BCS device).
 - Battery power.
 - Placing the device on the market (own use only: no CRA duties).
