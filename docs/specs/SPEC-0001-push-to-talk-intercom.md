@@ -36,8 +36,8 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 | Mode | Push-to-talk, half-duplex. No echo cancellation needed. |
 | On receive | Chime, then voice immediately (walkie-talkie style). No call/accept step. |
 | Transport | Peer-to-peer UDP between the two Stations, no server, no MQTT in the audio path. |
-| Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp, 3 W) + small speaker, Talk button, status LED. |
-| Power, enclosure | USB 5 V from a wall adapter, 3D-printed enclosure. Always on. |
+| Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp; the A variant, standard I2S like the mic; not the left-justified B) + **speaker 8 Ω, 1–2 W, 36–40 mm full-range**, Talk button, status LED. |
+| Power, enclosure | USB 5 V from a wall adapter (≥ 1 A, 2 A preferred), 3D-printed enclosure. Always on. |
 | SDK | Zephyr, same stack as [zephyr-ha-led](https://github.com/grzegorz-grzeda/zephyr-ha-led): MCUboot, SMP over UDP, setup AP provisioning, configuration page. |
 | Security | Pair key (PSK, 256 bit) shared by both Stations; AEAD per packet. |
 | Repo | This repo for the firmware; `home-network` for Nodes, Reservations and the Service doc. |
@@ -51,7 +51,8 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - **Collision:** if both Talk buttons are pressed together, the Station with the lower Station ID wins; the other one plays a busy tone and stops sending. While a Station receives, its own Talk button is ignored until the end packet or 500 ms of silence.
 - **Wi-Fi power save off** while sending/receiving (latency), allowed when idle.
 - **Status LED:** off = no Wi-Fi; dim = connected and peer seen; green = sending; blue = receiving; blinking red = peer not reachable or key mismatch.
-- **Volume:** set on the configuration page (digital gain), no hardware knob in v0.1.0.
+- **Speaker (2026-12-10):** 8 Ω, 1–2 W, 36–40 mm full-range, neodymium. 8 Ω rather than 4 Ω: about 1.5 W at 5 V is plenty for speech in a room, and peak current from USB stays about half of 4 Ω's (~0.8 A), so Wi-Fi TX bursts don't brown out the C6. Bigger than ~50 mm gains nothing (audio band ends at 8 kHz); below ~28 mm speech sounds thin. Needs a **sealed back chamber** (a few to ~15 cm³, part of the printed enclosure) and a front grille; a speaker in its own plastic box (e.g. 40 × 28 mm with a JST lead) is an easy alternative. 220–470 µF electrolytic at the amp module's VIN.
+- **Volume:** set on the configuration page (digital gain), no hardware knob in v0.1.0; MAX98357A GAIN pin left open (9 dB).
 - **Provisioning:** setup AP as in zephyr-ha-led: Wi-Fi credentials, Station name, peer hostname, Pair key (generated on the first Station, pasted into the second; shown only once). Factory reset by holding the Talk button at power-up.
 - **Updates:** MCUboot with signed images and downgrade prevention, SMP over UDP; signing key kept off the device (Secret reference `zephyr-intercom-fw-signing`).
 - **Pins (nanoESP32-C6):** BCLK GPIO18, WS GPIO19, DOUT to MAX98357A GPIO20, DIN from INMP441 GPIO21; Talk button GPIO9 (BOOT) on the bench. One I2S peripheral, `I2S_DIR_BOTH`, 16 kHz, 2 × 32-bit slots, mic in the left slot.
@@ -63,7 +64,7 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - [ ] Board: same MuseLab nanoESP32-C6 as the zled boards, or another C6 board.
 - [ ] Wi-Fi coverage at both Stations' places (rooms TBD); RSSI and loss rate measured before mounting.
 - [ ] ADPCM vs raw PCM: subjective listening test.
-- [ ] Speaker size and enclosure volume for intelligible speech at room distance.
+- [ ] Speaker choice confirmed by ear: loud and clear enough at room distance in the printed enclosure; back-chamber volume tuned.
 
 ## Testing
 
