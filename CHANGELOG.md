@@ -8,3 +8,4 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - SPEC-0001: push-to-talk intercom for two Stations (design decisions, 2026-12-09).
 - I2S duplex spike (`spikes/i2s-duplex`): INMP441 + MAX98357A on one ESP32-C6 I2S, chime, push-to-talk loopback, stats.
+- SPEC-0001: dedicated Talk button, Knob (rotary encoder with push), OLED, pin plan (2026-12-10).

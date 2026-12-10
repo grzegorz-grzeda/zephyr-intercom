@@ -27,8 +27,9 @@ The spike builds cleanly for `esp32c6_devkitc/esp32c6/hpcore` (no warnings, ~139
 | 3V3 | VDD | — |
 | 5V | — | VIN |
 | GND | GND, L/R | GND |
+| GPIO22 | Talk button to GND | — |
 
-MAX98357A SD and GAIN left open: (L+R)/2 output, 9 dB gain. Talk button: the board's BOOT button (GPIO9).
+MAX98357A SD and GAIN left open: (L+R)/2 output, 9 dB gain. Talk button: any momentary button between GPIO22 and GND (internal pull-up).
 
 ## Build and flash
 
@@ -47,4 +48,4 @@ Flash a **spare** board, not one already in use (check which `/dev/ttyACM*` it i
 1. A 300 ms 1 kHz tone at start (TX works).
 2. The stats line every second shows `err 0` and about `1000 ms` per line for at least 10 minutes (no underruns, the clock is right).
 3. Mic peak/RMS rise when speaking or clapping and fall back when quiet; `dc` is stable (RX works, data aligned).
-4. Holding BOOT: your voice from the speaker, no crackle (RX and TX together). Keep the mic away from the speaker, or it howls.
+4. Holding the Talk button: your voice from the speaker, no crackle (RX and TX together). Keep the mic away from the speaker, or it howls.

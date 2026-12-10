@@ -11,6 +11,14 @@ The other Station of the pair, as seen from one Station.
 The push-to-talk button; audio is sent only while it is held.
 _Avoid_: PTT key, call button
 
+**Knob**:
+The rotary encoder with a push switch: turn for volume, press for Do not disturb, hold for the menu.
+_Avoid_: encoder (in user-facing text), dial
+
+**Do not disturb**:
+A Station state in which incoming talk is not played and the Peer is told so.
+_Avoid_: mute (that is volume zero)
+
 **Chime**:
 The short tone a Station plays before received voice.
 

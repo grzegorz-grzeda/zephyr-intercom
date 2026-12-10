@@ -9,7 +9,7 @@
  *   GPIO20  DOUT  -> MAX98357A DIN
  *   GPIO21  DIN   <- INMP441 SD
  *   INMP441 L/R -> GND (left slot); MAX98357A SD/GAIN left open ((L+R)/2, 9 dB)
- *   GPIO9   Talk button: the board's BOOT button (active low), read only after boot
+ *   GPIO22  Talk button to GND (internal pull-up); SPEC-0001 pin plan
  *
  * Pins avoid strapping (4, 5, 8, 9 at boot, 15), JTAG (4-7), USB (12, 13),
  * UART0 (16, 17), flash (24-30) and the board's SPI2/I2C0 defaults (2, 6, 7, 10).
@@ -17,10 +17,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
 / {
 	aliases {
 		i2s-audio = &i2s;
-		talk-button = &user_button1; /* board DTS: GPIO9, active low, pull-up */
+		talk-button = &talk_button;
+	};
+
+	talk_keys {
+		compatible = "gpio-keys";
+
+		talk_button: talk_button {
+			gpios = <&gpio0 22 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+			label = "Talk";
+		};
 	};
 };
 
