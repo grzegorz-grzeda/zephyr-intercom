@@ -37,7 +37,7 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 | Mode | Push-to-talk, half-duplex. No echo cancellation needed. |
 | On receive | Chime, then voice immediately (walkie-talkie style). No call/accept step. |
 | Transport | Peer-to-peer UDP between the two Stations, no server, no MQTT in the audio path. |
-| Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp; the A variant, standard I2S like the mic; not the left-justified B) + **speaker 8 Ω, 1–2 W, 36–40 mm full-range** + dedicated **Talk button** + **Knob** (EC11-type rotary encoder with push switch) + **OLED** 128 × 64 on I2C + status LED (2026-12-10). |
+| Hardware | ESP32-C6 board + **INMP441** (I2S MEMS mic) + **MAX98357A** (I2S class-D amp; the A variant, standard I2S like the mic; not the left-justified B) + **speaker 8 Ω, 1–2 W, 36–40 mm full-range** + dedicated **Talk button** (30 mm arcade) + **Knob** (EC11-type rotary encoder with push switch) + **OLED** 0.96" 128 × 64 SSD1306 on I2C + status LED (2026-12-10). |
 | Power, enclosure | USB 5 V from a wall adapter (≥ 1 A, 2 A preferred), 3D-printed enclosure. Always on. |
 | SDK | Zephyr, same stack as [zephyr-ha-led](https://github.com/grzegorz-grzeda/zephyr-ha-led): MCUboot, SMP over UDP, setup AP provisioning, configuration page. |
 | Security | Pair key (PSK, 256 bit) shared by both Stations; AEAD per packet. |
@@ -53,9 +53,9 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - **Wi-Fi power save off** while sending/receiving (latency), allowed when idle.
 - **Status LED:** kept beside the OLED as the at-a-glance signal (the OLED sleeps when idle); can be dropped if the OLED proves enough. off = no Wi-Fi; dim = connected and peer seen; green = sending; blue = receiving; blinking red = peer not reachable or key mismatch.
 - **Speaker (2026-12-10):** 8 Ω, 1–2 W, 36–40 mm full-range, neodymium. 8 Ω rather than 4 Ω: about 1.5 W at 5 V is plenty for speech in a room, and peak current from USB stays about half of 4 Ω's (~0.8 A), so Wi-Fi TX bursts don't brown out the C6. Bigger than ~50 mm gains nothing (audio band ends at 8 kHz); below ~28 mm speech sounds thin. Needs a **sealed back chamber** (a few to ~15 cm³, part of the printed enclosure) and a front grille; a speaker in its own plastic box (e.g. 40 × 28 mm with a JST lead) is an easy alternative. 220–470 µF electrolytic at the amp module's VIN.
-- **Talk button:** a separate, large momentary push button (e.g. 16–24 mm panel or arcade type), active low with internal pull-up, debounced through `gpio-keys`; not the board's BOOT button (strapping pin).
+- **Talk button (owner, 2026-12-10):** a **30 mm arcade button** with a microswitch (28 mm panel hole, ~30–35 mm deep behind the panel: the enclosure must allow for it), no built-in LED (12 V LED versions don't light from 5 V). Microswitch to GND, active low with internal pull-up, debounced through `gpio-keys` (~30 ms); not the board's BOOT button (strapping pin).
 - **Knob:** EC11-type rotary encoder with push switch, read through Zephyr's `gpio-qdec` (input subsystem) and `gpio-keys`. Rotate = volume (digital gain, stored in settings); short press = **Do not disturb** on/off (incoming talk is not played, the Peer's screen shows it and its Talk button gets a busy tone); long press (2 s) = menu, reserved for later uses. MAX98357A GAIN pin left open (9 dB). Volume also on the configuration page.
-- **OLED:** 128 × 64 monochrome on I2C0: 0.96" SSD1306 or 1.3" SH1106 (both have Zephyr drivers; 1.3" reads better across a room), drawn with Zephyr's character framebuffer (CFB), not LVGL, to save RAM. Shows: Peer name and online state, Wi-Fi signal, volume bar while turning, "sending" / "<Peer> speaking", Do not disturb, errors (key mismatch, Peer unreachable). Screen off after ~30 s idle (OLED burn-in), wakes on the Knob, the Talk button or incoming talk.
+- **OLED (owner, 2026-12-10):** **0.96" 128 × 64 SSD1306**, 4-pin I2C module (address 0x3C), on I2C0, Zephyr `solomon,ssd1306`. Small, so the main states ("<Peer> speaking", Do not disturb) in a large font, details in a small one; drawn with Zephyr's character framebuffer (CFB), not LVGL, to save RAM. Shows: Peer name and online state, Wi-Fi signal, volume bar while turning, "sending" / "<Peer> speaking", Do not disturb, errors (key mismatch, Peer unreachable). Screen off after ~30 s idle (OLED burn-in), wakes on the Knob, the Talk button or incoming talk.
 - **Provisioning:** setup AP as in zephyr-ha-led: Wi-Fi credentials, Station name, peer hostname, Pair key (generated on the first Station, pasted into the second; shown only once). Factory reset by holding the Talk button and the Knob's push at power-up.
 - **Updates:** MCUboot with signed images and downgrade prevention, SMP over UDP; signing key kept off the device (Secret reference `zephyr-intercom-fw-signing`).
 - **Pins (nanoESP32-C6, proposed 2026-12-10):**
@@ -79,7 +79,7 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - [ ] **Zephyr I2S on ESP32-C6:** the in-tree driver supports RX + TX together (`I2S_DIR_BOTH`, shared BCLK/WS, 2 channels only; tested upstream on the C6). Hardware run pending: [spike](../../spikes/i2s-duplex/README.md).
 - [x] **Status LED:** the C6 has one I2S, taken by audio, so the board's WS2812 (GPIO8) runs through `worldsemi,ws2812-spi` on SPI2 (2026-12-09).
 - [ ] Board: same MuseLab nanoESP32-C6 as the zled boards, or another C6 board; check every pin above is on its headers.
-- [ ] OLED size (0.96" SSD1306 or 1.3" SH1106) and Talk button type: picked with the enclosure.
+- [x] OLED: 0.96" SSD1306 I2C; Talk button: 30 mm arcade (owner, 2026-12-10).
 - [ ] Encoder detents vs pulses (`gpio-qdec` steps-per-period) for the bought EC11.
 - [ ] Wi-Fi coverage at both Stations' places (rooms TBD); RSSI and loss rate measured before mounting.
 - [ ] ADPCM vs raw PCM: subjective listening test.
