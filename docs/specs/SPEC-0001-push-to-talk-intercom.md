@@ -82,3 +82,20 @@ Two identical **Stations**, each an ESP32-C6 board with a microphone, a speaker 
 - Doorbell or gate intercom (`home-network` expansion item 3 is a separate BCS device).
 - Battery power.
 - Placing the device on the market (own use only: no CRA duties).
+
+## Possible later uses (not decided)
+
+Owner, 2026-12-10: when a Station isn't in use as an intercom, it may do something else with the speaker. Each would be its own spec; v0.1.0 only keeps the door open.
+
+- **Internet radio:** HTTP(S) streams, MP3 (and AAC if it fits), station list on the configuration page or from Home Assistant.
+- **Bluetooth speaker:** a phone streaming to the Station. **Caveat:** the ESP32-C6 has Bluetooth LE only, no Classic, so no A2DP (what phones use). LE Audio needs ISO channels, which the C6's controller in Zephyr does not offer today. Likely not feasible on the C6; check again when picked up, or use a Wi-Fi path instead.
+- **Wi-Fi audio receiver:** Snapcast client, DLNA/UPnP renderer or AirPlay; the realistic substitute for a BLE speaker.
+- **Home Assistant media player / announcements:** TTS announcements, alarms, doorbell chime through the Stations.
+- Other ideas as they come.
+
+Constraints these uses put on the design now:
+
+- **Intercom has priority:** an incoming talk (Chime + voice) interrupts any other playback, which resumes after.
+- **Audio path not tied to 16 kHz:** the I2S setup is reconfigurable at runtime (music wants 44.1/48 kHz); the intercom keeps 16 kHz.
+- **Resources:** C6 is one 160 MHz core, 512 KB SRAM, no PSRAM. MP3 decoding fits; TLS (HTTPS streams) plus a stream buffer is tight beside Wi-Fi and the intercom. Flash partitioning leaves room for a bigger image.
+- **Speaker:** the 36–40 mm speaker is chosen for speech; music will sound thin. A bigger speaker and back chamber would be part of that later spec.
