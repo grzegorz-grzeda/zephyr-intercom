@@ -11,3 +11,4 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - SPEC-0001: dedicated Talk button, Knob (rotary encoder with push), OLED, pin plan (2026-12-10).
 - SPEC-0001: OLED 0.96" SSD1306, 30 mm arcade Talk button, Light bar (8 × WS2812B) in place of the status LED.
 - SPEC-0001: platform as zephyr-ha-led (MCUboot + SMP/UDP, settings, Wi-Fi setup AP, configuration page, MQTT/HA) and proposed Home Assistant entities.
+- ISSUE-0001…0013: SPEC-0001 split into tickets.

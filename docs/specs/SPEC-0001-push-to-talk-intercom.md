@@ -137,6 +137,26 @@ Later uses (radio, announcements) would add a `media_player` or TTS path: separa
 - [ ] ADPCM vs raw PCM: subjective listening test.
 - [ ] Speaker choice confirmed by ear: loud and clear enough at room distance in the printed enclosure; back-chamber volume tuned.
 
+## Tickets
+
+| Issue | Title | Blocked by |
+|---|---|---|
+| [ISSUE-0001](../issues/ISSUE-0001-i2s-duplex-hardware-run.md) | I2S duplex spike on hardware | — |
+| [ISSUE-0002](../issues/ISSUE-0002-firmware-skeleton-mcuboot-ci.md) | Firmware skeleton: MCUboot, SMP over UDP, CI release | — |
+| [ISSUE-0003](../issues/ISSUE-0003-wifi-setup-ap-config-page.md) | Wi-Fi, setup AP, settings, configuration page | 0002 |
+| [ISSUE-0004](../issues/ISSUE-0004-mqtt-ha-base.md) | MQTT and Home Assistant base | 0003 |
+| [ISSUE-0005](../issues/ISSUE-0005-audio-path-local.md) | Audio path on one Station: codec, Chime, loopback | 0001, 0002 |
+| [ISSUE-0006](../issues/ISSUE-0006-peer-audio-over-udp.md) | Talk between two Stations over UDP | 0003, 0005 |
+| [ISSUE-0007](../issues/ISSUE-0007-pair-key-encryption.md) | Pair key: per-packet AEAD and replay protection | 0006 |
+| [ISSUE-0008](../issues/ISSUE-0008-intercom-state-machine.md) | Intercom states: collision, busy, Do not disturb | 0006 |
+| [ISSUE-0009](../issues/ISSUE-0009-knob-and-oled.md) | Knob and OLED | 0008 |
+| [ISSUE-0010](../issues/ISSUE-0010-light-bar.md) | Light bar | 0004, 0008 |
+| [ISSUE-0011](../issues/ISSUE-0011-ha-intercom-entities.md) | Home Assistant intercom entities | 0004, 0008 |
+| [ISSUE-0012](../issues/ISSUE-0012-enclosure.md) | 3D-printed enclosure and assembly | 0005 |
+| [ISSUE-0013](../issues/ISSUE-0013-two-station-acceptance-v0.1.0.md) | Acceptance on two Stations, release v0.1.0 | 0007, 0009–0012 |
+
+No Station is mounted before ISSUE-0007 (plaintext audio only on the bench).
+
 ## Testing
 
 - Loopback on one board: mic → encode → decode → speaker sounds clear.
